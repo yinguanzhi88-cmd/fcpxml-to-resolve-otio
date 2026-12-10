@@ -1,0 +1,549 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>FCPXML → DaVinci Resolve 原生 OTIO 转换器 (免复合片段 · 远程调色可用)</title>
+  <script src="https://cdn.jsdelivr.net/pyodide/v0.26.4/full/pyodide.js"></script>
+  <style>
+    :root {
+      --bg: #0f1115;
+      --card: #171a21;
+      --card-2: #1d212b;
+      --border: #2a303d;
+      --text: #eef1f6;
+      --muted: #9aa4b5;
+      --accent: #3b82f6;
+      --accent-hover: #2563eb;
+      --green: #22c55e;
+      --amber: #f59e0b;
+      --kofi: #ff5e5b;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "PingFang SC", "Microsoft YaHei", sans-serif;
+      background: radial-gradient(circle at top, #182032 0%, var(--bg) 52%);
+      color: var(--text);
+      line-height: 1.6;
+      min-height: 100vh;
+    }
+    .wrap {
+      max-width: 960px;
+      margin: 0 auto;
+      padding: 36px 20px 60px;
+    }
+    .hero {
+      background: linear-gradient(145deg, rgba(30, 41, 59, 0.72), rgba(23, 26, 33, 0.92));
+      border: 1px solid var(--border);
+      border-radius: 18px;
+      padding: 28px 28px 24px;
+      margin-bottom: 22px;
+      box-shadow: 0 20px 50px rgba(0, 0, 0, 0.35);
+    }
+    .badge-row {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      margin-bottom: 14px;
+    }
+    .badge {
+      font-size: 12px;
+      padding: 4px 10px;
+      border-radius: 999px;
+      background: rgba(59, 130, 246, 0.14);
+      border: 1px solid rgba(59, 130, 246, 0.32);
+      color: #93c5fd;
+      font-weight: 600;
+    }
+    .badge.green {
+      background: rgba(34, 197, 94, 0.12);
+      border-color: rgba(34, 197, 94, 0.32);
+      color: #86efac;
+    }
+    h1 {
+      margin: 0 0 10px;
+      font-size: 28px;
+      letter-spacing: -0.02em;
+    }
+    .quote {
+      margin: 12px 0 16px;
+      padding: 12px 16px;
+      border-left: 3px solid var(--amber);
+      background: rgba(245, 158, 11, 0.08);
+      border-radius: 0 10px 10px 0;
+      color: #fde68a;
+      font-size: 14px;
+    }
+    .sub {
+      margin: 0 0 18px;
+      color: var(--muted);
+      font-size: 14.5px;
+    }
+    .cta-row {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 10px;
+    }
+    .btn {
+      display: inline-flex;
+      align-items: center;
+      gap: 7px;
+      padding: 9px 15px;
+      border-radius: 10px;
+      font-size: 13.5px;
+      font-weight: 600;
+      text-decoration: none;
+      border: 1px solid var(--border);
+      background: var(--card-2);
+      color: var(--text);
+      cursor: pointer;
+      transition: 0.16s ease;
+    }
+    .btn:hover { border-color: #4b5563; transform: translateY(-1px); }
+    .btn.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
+    .btn.primary:hover { background: var(--accent-hover); }
+    .btn.kofi { background: rgba(255, 94, 91, 0.15); border-color: rgba(255, 94, 91, 0.45); color: #fda4af; }
+    .btn:disabled { opacity: 0.48; cursor: not-allowed; transform: none; }
+
+    .panel {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 16px;
+      padding: 24px;
+      margin-bottom: 20px;
+    }
+    .panel h2 {
+      margin: 0 0 6px;
+      font-size: 19px;
+    }
+    .panel-desc {
+      margin: 0 0 16px;
+      font-size: 13.5px;
+      color: var(--muted);
+    }
+    .drop-zone {
+      border: 2px dashed #374151;
+      border-radius: 14px;
+      padding: 34px 20px;
+      text-align: center;
+      background: rgba(15, 17, 21, 0.55);
+      cursor: pointer;
+      transition: 0.18s ease;
+    }
+    .drop-zone.dragover {
+      border-color: var(--accent);
+      background: rgba(59, 130, 246, 0.1);
+    }
+    .drop-zone strong { display: block; font-size: 16px; margin-bottom: 6px; }
+    .drop-zone span { font-size: 13px; color: var(--muted); }
+    input[type="file"] { display: none; }
+
+    .options {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 18px;
+      margin: 16px 0;
+      padding: 12px 14px;
+      background: var(--card-2);
+      border-radius: 10px;
+      border: 1px solid var(--border);
+    }
+    label.opt {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      font-size: 13.5px;
+      cursor: pointer;
+    }
+    .status-bar {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      margin-top: 12px;
+    }
+    .status-text {
+      font-size: 13.5px;
+      color: var(--muted);
+    }
+    .status-text.ok { color: #86efac; }
+    .status-text.err { color: #fca5a5; }
+
+    .results {
+      display: none;
+      margin-top: 20px;
+      padding-top: 18px;
+      border-top: 1px solid var(--border);
+    }
+    .results.visible { display: block; }
+    .stats-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+      gap: 10px;
+      margin: 14px 0 18px;
+    }
+    .stat {
+      background: var(--card-2);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 11px 13px;
+    }
+    .stat .k { font-size: 12px; color: var(--muted); }
+    .stat .v { font-size: 18px; font-weight: 700; margin-top: 2px; }
+    .stat .v.ok { color: var(--green); }
+
+    .story-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(250px, 1fr));
+      gap: 12px;
+      margin-top: 12px;
+    }
+    .story-card {
+      background: var(--card-2);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 14px 16px;
+      font-size: 13.5px;
+    }
+    .story-card h3 {
+      margin: 0 0 6px;
+      font-size: 14.5px;
+      color: #93c5fd;
+    }
+    .story-card p { margin: 0; color: var(--muted); }
+
+    footer {
+      margin-top: 26px;
+      padding-top: 18px;
+      border-top: 1px solid var(--border);
+      color: var(--muted);
+      font-size: 13px;
+    }
+    details.tip-box {
+      margin-top: 12px;
+      background: rgba(29, 33, 43, 0.65);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 10px 14px;
+    }
+    details.tip-box summary {
+      cursor: pointer;
+      color: #cbd5e1;
+      font-weight: 600;
+      font-size: 13px;
+      user-select: none;
+    }
+    .qr-grid {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 20px;
+      margin-top: 14px;
+      align-items: flex-start;
+    }
+    .qr-card {
+      background: #fff;
+      color: #111827;
+      border-radius: 12px;
+      padding: 10px;
+      text-align: center;
+      width: 190px;
+    }
+    .qr-card img {
+      width: 100%;
+      height: auto;
+      border-radius: 8px;
+      display: block;
+    }
+    .qr-card span {
+      display: block;
+      margin-top: 6px;
+      font-size: 12.5px;
+      font-weight: 600;
+    }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <section class="hero">
+      <div class="badge-row">
+        <span class="badge">GPL-3.0 开源免费</span>
+        <span class="badge green">100% 浏览器本地算力 · XML 绝不上传服务器</span>
+        <span class="badge">Multicam 扁平化</span>
+        <span class="badge">0 复合片段 (支持 Remote Grading)</span>
+      </div>
+      <h1>FCPXML → DaVinci Resolve 原生 `.otio` 转换器</h1>
+      <div class="quote">
+        “如果我再在达芬奇里看到一个被打包成 Compound Clip、右键连‘在时间线中打开’都没有的多机位变速镜头，我就要回去在洞穴墙壁上画壁画了。”<br />
+        <span style="color:#cbd5e1;font-size:12.5px;">—— 凌晨三点盯着第 24 集粗剪工程发呆的 DI 调色师 / 套底师真实写照</span>
+      </div>
+      <p class="sub">
+        Final Cut Pro 导出的多机位（Multicam）、复合片段（Compound）、光流平切（Smooth Cut）、混合帧率与分段曲线变速（Speed Ramp），直接进达芬奇常常套成无法远程调色的黑盒复合片段，甚至开头首帧差 1 帧。<br />
+        本工具将其无损扁平化为 DaVinci Resolve 原生 `.otio` 时间线：<strong>0 复合片段、0 多机位嵌套、精确到帧的变速与混合帧率对齐</strong>。
+      </p>
+      <div class="cta-row">
+        <a class="btn primary" href="https://github.com/yinguanzhi88-cmd/fcpxml-to-resolve-otio/releases" target="_blank" rel="noopener">下载桌面客户端 (Releases)</a>
+        <a class="btn" href="https://github.com/yinguanzhi88-cmd/fcpxml-to-resolve-otio" target="_blank" rel="noopener">GitHub 源码仓库</a>
+        <a class="btn" href="https://huggingface.co/spaces/hcmyh/fcpxml-to-resolve-otio" target="_blank" rel="noopener">Hugging Face 镜像站</a>
+        <a class="btn kofi" href="https://ko-fi.com/skymusiclee" target="_blank" rel="noopener">☕ Ko-fi (国际打赏)</a>
+      </div>
+    </section>
+
+    <section class="panel">
+      <h2>在线网页直接转换（WebAssembly 本地运行）</h2>
+      <p class="panel-desc">
+        支持拖入单文件 <code>.fcpxml</code> 或打包成 <code>.zip</code> 的 <code>.fcpxmld.zip</code>。首次打开会加载 Pyodide Python 运行时（纯前端浏览器内解析，文件不离开本机）。
+      </p>
+
+      <div id="dropZone" class="drop-zone">
+        <strong>点击选择或拖入 `.fcpxml` / `.fcpxmld.zip`</strong>
+        <span id="fileNameLabel">尚未选择文件（推荐在 macOS 上右键 `.fcpxmld` → 压缩，或直接传入内部的 `Info.fcpxml`）</span>
+      </div>
+      <input type="file" id="fileInput" accept=".fcpxml,.xml,.zip" />
+
+      <div class="options">
+        <label class="opt">
+          <input type="checkbox" id="chkTitles" checked />
+          包含字幕 / 标题（转换为达芬奇原生 Rich Text，不想要纯剪辑轨可取消）
+        </label>
+        <label class="opt">
+          <input type="checkbox" id="chkStripAudio" checked />
+          删除音频轨道（仅输出干净视频轨，DI 套底推荐勾选）
+        </label>
+      </div>
+
+      <div class="status-bar">
+        <span id="statusText" class="status-text">正在后台加载 Pyodide Python 引擎…</span>
+        <button id="convertBtn" class="btn primary" disabled>开始转换并导出 .otio</button>
+      </div>
+
+      <div id="resultsBox" class="results">
+        <div style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:10px;">
+          <strong id="resultTitle" style="font-size:16px;">转换完成</strong>
+          <a id="downloadLink" class="btn primary" href="#" download="timeline_扁平化.otio">下载生成的 .otio 文件</a>
+        </div>
+        <div id="statsGrid" class="stats-grid"></div>
+      </div>
+    </section>
+
+    <section class="panel">
+      <h2>为什么做这个工具？</h2>
+      <div class="story-grid">
+        <div class="story-card">
+          <h3>1. 干掉无法远程调色的复合黑盒</h3>
+          <p>自动解包所有 <code>mc-clip</code> 多机位与 <code>clip / sync-clip</code> 复合容器，<code>Stack.1</code> 嵌套数量严格归零，达芬奇直接识别为独立素材镜头。</p>
+        </div>
+        <div class="story-card">
+          <h3>2. 解决 25/50/29.97/24 混帧与 1 帧偏移</h3>
+          <p>针对混合帧率素材与变速起点做了整数/半帧源起点校准，并完整映射线性变速、分段曲线变速（TimeEffect）与光流 / ML 重定时属性。</p>
+        </div>
+        <div class="story-card">
+          <h3>3. 变换、淡入淡出与光流平切保留</h3>
+          <p>保留位置、缩放、旋转、裁剪、混合模式与首尾淡入淡出（Video Faders），并将 FCP 光流剪接准确映射为达芬奇 Smooth Cut。</p>
+        </div>
+      </div>
+    </section>
+
+    <footer>
+      <div>
+        开源协议：<strong>GNU GPL-3.0</strong> · 联系作者 / 反馈 Bug：<a href="mailto:yinguanzhi88@gmail.com" style="color:#93c5fd;">yinguanzhi88@gmail.com</a>
+      </div>
+      <details class="tip-box">
+        <summary>☕ 如果它帮你省下了通宵手动重连/拆复合的时间，欢迎自愿请作者喝杯水（可选 · 微信/支付宝 ¥1.00 起 / Ko-fi）</summary>
+        <p style="margin:8px 0 0;color:var(--muted);font-size:12.5px;">
+          软件永久免费开源（GPL-3.0），绝无强制收费或功能限制；收款码已固定金额 ¥1.00 防骚扰，感谢每一位支持开源后期工作流的同行。
+        </p>
+        <div class="qr-grid">
+          <div class="qr-card">
+            <img src="./donate_wechat.png" alt="微信打赏码 ¥1.00" />
+            <span>微信支付 · ¥1.00</span>
+          </div>
+          <div class="qr-card">
+            <img src="./donate_alipay.png" alt="支付宝打赏码 ¥1.00" />
+            <span>支付宝 · ¥1.00</span>
+          </div>
+          <div style="padding-top:8px;">
+            <a class="btn kofi" href="https://ko-fi.com/skymusiclee" target="_blank" rel="noopener">海外渠道：Ko-fi 支持作者</a>
+          </div>
+        </div>
+      </details>
+    </footer>
+  </div>
+
+  <script>
+    const dropZone = document.getElementById("dropZone");
+    const fileInput = document.getElementById("fileInput");
+    const fileNameLabel = document.getElementById("fileNameLabel");
+    const convertBtn = document.getElementById("convertBtn");
+    const statusText = document.getElementById("statusText");
+    const resultsBox = document.getElementById("resultsBox");
+    const resultTitle = document.getElementById("resultTitle");
+    const statsGrid = document.getElementById("statsGrid");
+    const downloadLink = document.getElementById("downloadLink");
+    const chkTitles = document.getElementById("chkTitles");
+    const chkStripAudio = document.getElementById("chkStripAudio");
+
+    let pyodide = null;
+    let selectedFile = null;
+    let lastBlobUrl = null;
+
+    function setStatus(msg, cls = "") {
+      statusText.textContent = msg;
+      statusText.className = "status-text" + (cls ? " " + cls : "");
+    }
+
+    async function initPyodideEngine() {
+      try {
+        setStatus("正在加载 Pyodide WebAssembly 引擎（首次约 3~8 秒）…");
+        pyodide = await loadPyodide();
+        const pyResp = await fetch("./fcpxml_to_otio.py");
+        if (!pyResp.ok) throw new Error("无法加载 fcpxml_to_otio.py (" + pyResp.status + ")");
+        const pyCode = await pyResp.text();
+        pyodide.FS.writeFile("/fcpxml_to_otio.py", pyCode);
+        await pyodide.runPythonAsync(`
+import sys
+if "/" not in sys.path:
+    sys.path.insert(0, "/")
+import fcpxml_to_otio
+`);
+        setStatus("Python 转换引擎已就绪（纯浏览器本地执行）。", "ok");
+        if (selectedFile) convertBtn.disabled = false;
+      } catch (err) {
+        setStatus("引擎初始化失败：" + err.message, "err");
+      }
+    }
+
+    function handleFileSelect(file) {
+      if (!file) return;
+      const lower = file.name.toLowerCase();
+      if (!lower.endsWith(".fcpxml") && !lower.endsWith(".xml") && !lower.endsWith(".zip")) {
+        setStatus("请选择 .fcpxml、.xml 或打包后的 .fcpxmld.zip 文件。", "err");
+        return;
+      }
+      selectedFile = file;
+      fileNameLabel.textContent = `已选择：${file.name} (${(file.size / 1024).toFixed(1)} KB)`;
+      resultsBox.classList.remove("visible");
+      if (pyodide) {
+        convertBtn.disabled = false;
+        setStatus("文件已就绪，点击右侧按钮即可开始转换。", "ok");
+      }
+    }
+
+    dropZone.addEventListener("click", () => fileInput.click());
+    fileInput.addEventListener("change", (e) => handleFileSelect(e.target.files[0]));
+    dropZone.addEventListener("dragover", (e) => {
+      e.preventDefault();
+      dropZone.classList.add("dragover");
+    });
+    dropZone.addEventListener("dragleave", () => dropZone.classList.remove("dragover"));
+    dropZone.addEventListener("drop", (e) => {
+      e.preventDefault();
+      dropZone.classList.remove("dragover");
+      if (e.dataTransfer.files && e.dataTransfer.files[0]) {
+        handleFileSelect(e.dataTransfer.files[0]);
+      }
+    });
+
+    convertBtn.addEventListener("click", async () => {
+      if (!pyodide || !selectedFile) return;
+      convertBtn.disabled = true;
+      resultsBox.classList.remove("visible");
+      setStatus("正在解析 FCPXML 并扁平化时间线…");
+      try {
+        const bytes = new Uint8Array(await selectedFile.arrayBuffer());
+        pyodide.FS.writeFile("/input_upload.bin", bytes);
+        pyodide.globals.set("JS_FILENAME", selectedFile.name);
+        pyodide.globals.set("JS_INCLUDE_TITLES", chkTitles.checked);
+        pyodide.globals.set("JS_STRIP_AUDIO", chkStripAudio.checked);
+
+        const jsonReportStr = await pyodide.runPythonAsync(`
+import os, json, shutil, zipfile
+import fcpxml_to_otio
+
+work_dir = "/work"
+if os.path.exists(work_dir):
+    shutil.rmtree(work_dir)
+os.makedirs(work_dir, exist_ok=True)
+
+fname = JS_FILENAME
+src_path = os.path.join(work_dir, fname)
+with open("/input_upload.bin", "rb") as rf, open(src_path, "wb") as wf:
+    wf.write(rf.read())
+
+input_fcpxml = src_path
+base_name = os.path.splitext(fname)[0]
+if fname.lower().endswith(".zip"):
+    ex_dir = os.path.join(work_dir, "unzipped")
+    with zipfile.ZipFile(src_path, "r") as zf:
+        zf.extractall(ex_dir)
+    cand = []
+    for r, _, fs in os.walk(ex_dir):
+        if "__MACOSX" in r:
+            continue
+        for f in fs:
+            if f == "Info.fcpxml":
+                cand.insert(0, os.path.join(r, f))
+            elif f.lower().endswith(".fcpxml") and not f.startswith("._"):
+                cand.append(os.path.join(r, f))
+    if not cand:
+        raise RuntimeError("ZIP 包内未找到 Info.fcpxml 或 .fcpxml 文件")
+    input_fcpxml = cand[0]
+    if base_name.lower().endswith(".fcpxmld"):
+        base_name = base_name[:-8]
+
+out_name = f"{base_name}_扁平化.otio"
+out_path = os.path.join(work_dir, out_name)
+
+n_items, total_f, _ = fcpxml_to_otio.convert_fcpxml_to_otio(
+    input_fcpxml,
+    out_path,
+    media_root=None,
+    include_titles=bool(JS_INCLUDE_TITLES),
+    strip_audio=bool(JS_STRIP_AUDIO),
+)
+report = fcpxml_to_otio.build_conversion_report(input_fcpxml, out_path, include_titles=bool(JS_INCLUDE_TITLES))
+report["totalFrames"] = round(total_f, 2)
+report["downloadName"] = out_name
+with open(out_path, "r", encoding="utf-8") as f:
+    otio_content = f.read()
+
+json.dumps({"report": report, "otio": otio_content}, ensure_ascii=False)
+`);
+
+        const payload = JSON.parse(jsonReportStr);
+        const rpt = payload.report;
+        if (lastBlobUrl) URL.revokeObjectURL(lastBlobUrl);
+        const blob = new Blob([payload.otio], { type: "application/octet-stream" });
+        lastBlobUrl = URL.createObjectURL(blob);
+        downloadLink.href = lastBlobUrl;
+        downloadLink.download = rpt.downloadName || "timeline_扁平化.otio";
+
+        resultTitle.textContent = `转换完成：${rpt.timelineName} (${rpt.fps} fps · ${rpt.width}×${rpt.height})`;
+        const stats = [
+          ["视频轨道 / 音频轨道", `${rpt.trackCount}V / ${rpt.audioTrackCount}A`],
+          ["镜号 / 字幕数", `${rpt.clipCount} 镜 / ${rpt.titleCount} 字幕`],
+          ["已扁平化多机位 / 复合", `${rpt.mcFlattenedCount} / ${rpt.compoundUnwrappedCount}`],
+          ["嵌套复合残余 (Stack.1)", `${rpt.nestedStackCount} 个 ✓`, rpt.nestedStackCount === 0],
+          ["线性 / 曲线变速", `${rpt.linearSpeedCount} / ${rpt.rampSpeedCount}`],
+          ["平滑剪接 / 光流重定时", `${rpt.smoothCutCount} / ${rpt.opticalFlowCount}`],
+          ["时间线总帧数", `${rpt.totalFrames} 帧`],
+          ["卷号完整率", `${rpt.reelOkCount}/${rpt.clipCount}`, rpt.reelOkCount === rpt.clipCount],
+        ];
+        statsGrid.innerHTML = stats.map(([k, v, good]) =>
+          `<div class="stat"><div class="k">${k}</div><div class="v${good ? " ok" : ""}">${v}</div></div>`
+        ).join("");
+
+        resultsBox.classList.add("visible");
+        setStatus(`成功生成 ${rpt.downloadName}（Stack.1 复合残留 = ${rpt.nestedStackCount}）。`, "ok");
+      } catch (err) {
+        setStatus("转换失败：" + err.message, "err");
+      } finally {
+        convertBtn.disabled = false;
+      }
+    });
+
+    initPyodideEngine();
+  </script>
+</body>
+</html>

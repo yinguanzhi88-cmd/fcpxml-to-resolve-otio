@@ -3,6 +3,7 @@
 [![License: GPL v3](https://img.shields.io/badge/License-GPLv3-blue.svg)](./LICENSE)
 ![Platform](https://img.shields.io/badge/macOS-13.0%2B%20Universal-black)
 ![Python](https://img.shields.io/badge/Python-3.9%2B%20(Stdlib)-yellow)
+[![GitHub Pages](https://img.shields.io/badge/Web%20App-GitHub%20Pages-22c55e)](https://yinguanzhi88-cmd.github.io/fcpxml-to-resolve-otio/)
 [![Hugging Face Space](https://img.shields.io/badge/%F0%9F%A4%97%20Try%20Online-Hugging%20Face%20Space-blue)](https://huggingface.co/spaces/hcmyh/fcpxml-to-resolve-otio)
 [![Support on Ko-fi](https://img.shields.io/badge/Support%20on-Ko--fi-FF5E5B?logo=ko-fi&logoColor=white)](https://ko-fi.com/skymusiclee)
 
@@ -10,7 +11,7 @@
 >
 > — *Every DI Colorist & Conform Artist, 3:00 AM, staring at Episode 24 of 30.*
 
-[English Story & Docs](#-why-this-exists-blood-sweat-and-1-frame-tears) · [中文血泪自述](#中文血泪史为什么会有这个工具) · [Online Web Converter (无需安装直接网页转)](https://huggingface.co/spaces/hcmyh/fcpxml-to-resolve-otio)
+[English Story & Docs](#-why-this-exists-blood-sweat-and-1-frame-tears) · [中文血泪自述](#中文血泪史为什么会有这个工具) · [GitHub Pages Web App (国内可用/直连网页版)](https://yinguanzhi88-cmd.github.io/fcpxml-to-resolve-otio/) · [Hugging Face Mirror](https://huggingface.co/spaces/hcmyh/fcpxml-to-resolve-otio)
 
 ---
 
