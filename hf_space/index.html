@@ -1,0 +1,312 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>FCPXML → DaVinci Resolve Native OTIO</title>
+  <script src="https://cdn.jsdelivr.net/pyodide/v0.26.4/full/pyodide.js"></script>
+  <style>
+    :root {
+      --bg: #0f1117;
+      --card: #181c26;
+      --border: #2a3142;
+      --text: #e8ecf4;
+      --muted: #98a2b3;
+      --accent: #3b82f6;
+      --accent-hover: #2563eb;
+      --pink: #ff5e5b;
+      --green: #22c55e;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      line-height: 1.55;
+      padding: 28px 18px 60px;
+    }
+    .container { max-width: 860px; margin: 0 auto; }
+    .header {
+      display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center;
+      gap: 14px; margin-bottom: 18px;
+    }
+    h1 { margin: 0; font-size: 1.55rem; }
+    .kofi-btn {
+      display: inline-flex; align-items: center; gap: 7px;
+      background: rgba(255, 94, 91, 0.14); color: #ff8a88;
+      border: 1px solid rgba(255, 94, 91, 0.35); border-radius: 999px;
+      padding: 7px 14px; text-decoration: none; font-size: 0.88rem; font-weight: 600;
+    }
+    .kofi-btn:hover { background: rgba(255, 94, 91, 0.24); }
+    .story {
+      background: var(--card); border: 1px solid var(--border); border-radius: 12px;
+      padding: 16px 18px; margin-bottom: 18px; font-size: 0.92rem; color: #cbd5e1;
+    }
+    .story strong { color: #fff; }
+    .card {
+      background: var(--card); border: 1px solid var(--border); border-radius: 14px;
+      padding: 20px; margin-bottom: 18px;
+    }
+    .drop-zone {
+      border: 2px dashed #3b465e; border-radius: 12px; padding: 34px 18px;
+      text-align: center; cursor: pointer; transition: 0.15s ease;
+      background: rgba(255, 255, 255, 0.02);
+    }
+    .drop-zone.dragover { border-color: var(--accent); background: rgba(59, 130, 246, 0.1); }
+    .drop-zone input { display: none; }
+    .options {
+      display: flex; flex-wrap: wrap; gap: 18px; align-items: center;
+      margin: 16px 0; font-size: 0.92rem;
+    }
+    label.chk { display: inline-flex; align-items: center; gap: 8px; cursor: pointer; }
+    .actions { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; }
+    button.primary {
+      background: var(--accent); color: #fff; border: none; border-radius: 9px;
+      padding: 10px 20px; font-size: 0.95rem; font-weight: 600; cursor: pointer;
+    }
+    button.primary:disabled { opacity: 0.45; cursor: not-allowed; }
+    button.primary:not(:disabled):hover { background: var(--accent-hover); }
+    .status { font-size: 0.88rem; color: var(--muted); }
+    .result-box {
+      display: none; background: rgba(34, 197, 94, 0.08);
+      border: 1px solid rgba(34, 197, 94, 0.35); border-radius: 12px; padding: 18px;
+    }
+    .result-box.error {
+      background: rgba(239, 68, 68, 0.1); border-color: rgba(239, 68, 68, 0.4);
+    }
+    .metrics {
+      display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+      gap: 10px; margin: 14px 0;
+    }
+    .metric {
+      background: rgba(0, 0, 0, 0.25); border: 1px solid var(--border);
+      border-radius: 8px; padding: 10px 12px;
+    }
+    .metric .lbl { font-size: 0.76rem; color: var(--muted); }
+    .metric .val { font-size: 1.05rem; font-weight: 700; margin-top: 2px; }
+    a.dl-btn {
+      display: inline-block; background: var(--green); color: #052e16;
+      font-weight: 700; text-decoration: none; padding: 10px 18px; border-radius: 8px;
+    }
+    .footer { margin-top: 24px; font-size: 0.82rem; color: var(--muted); text-align: center; }
+    .footer a { color: #93c5fd; }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <div class="header">
+      <div>
+        <h1>🎞️ FCPXML → DaVinci Resolve Native OTIO</h1>
+        <div class="status">100% Client-Side Python (WebAssembly) · 0 Compound Wrappers · GPL-3.0</div>
+      </div>
+      <a class="kofi-btn" href="https://ko-fi.com/skymusiclee" target="_blank" rel="noopener">
+        ☕ Buy Me a Survival Coffee (Ko-fi)
+      </a>
+    </div>
+
+    <div class="story">
+      <strong>No more 3 AM Compound Clip hostages.</strong> DaVinci Resolve loves locking Final Cut multicams and speed ramps inside nested Compound Clips (<code>Stack.1</code>), breaking Remote Grading. Drop your <code>.fcpxml</code> or <code>.fcpxmld.zip</code> below to get a clean Resolve <code>.otio</code> with flattened multicams, exact <code>smooth2</code> speed ramps, Optical Flow / ML mapping, Smooth Cut, Video Fader handles &amp; Rich Text titles — <em>your files never leave your browser</em>.<br/>
+      <span style="color:#94a3b8;">中文提示：在 Mac 访达右键 <code>.fcpxmld</code> 选「压缩」成 <code>.zip</code> 即可直接拖入；所有解析完全在浏览器本地完成，不会上传你的工程文件。</span>
+    </div>
+
+    <div class="card">
+      <div id="dropZone" class="drop-zone">
+        <input id="fileInput" type="file" accept=".fcpxml,.xml,.zip" />
+        <div id="fileLabel" style="font-size:1rem;font-weight:600;">Drop <code>.fcpxml</code> or <code>.fcpxmld.zip</code> here (or click to browse)</div>
+        <div class="status" style="margin-top:6px;">支持 .fcpxml 文件或压缩后的 .fcpxmld.zip 包</div>
+      </div>
+
+      <div class="options">
+        <label class="chk">
+          <input id="chkTitles" type="checkbox" checked />
+          Include Titles / Subtitles (Rich Text · 包含字幕/标题)
+        </label>
+        <label class="chk">
+          <input id="chkStripAudio" type="checkbox" checked />
+          Remove Audio Tracks (Video only · 删除音频轨道，视频位置不变)
+        </label>
+      </div>
+
+      <div class="actions">
+        <button id="convertBtn" class="primary" disabled>Initializing Python Engine...</button>
+        <span id="statusText" class="status">Loading WebAssembly Python runtime (~5s on first visit)...</span>
+      </div>
+    </div>
+
+    <div id="resultBox" class="result-box">
+      <div id="resultTitle" style="font-weight:700;font-size:1.05rem;"></div>
+      <div id="metricsGrid" class="metrics"></div>
+      <div id="downloadWrap"></div>
+    </div>
+
+    <div class="footer">
+      Open-source under GNU GPL-3.0 · In DaVinci Resolve: <code>File → Import → Timeline...</code><br/>
+      Saved your timeline or hairline? <a href="https://ko-fi.com/skymusiclee" target="_blank" rel="noopener">Support on Ko-fi ☕</a>
+    </div>
+  </div>
+
+  <script>
+    let pyodide = null;
+    let selectedFile = null;
+    let lastBlobUrl = null;
+
+    const dropZone = document.getElementById("dropZone");
+    const fileInput = document.getElementById("fileInput");
+    const fileLabel = document.getElementById("fileLabel");
+    const convertBtn = document.getElementById("convertBtn");
+    const statusText = document.getElementById("statusText");
+    const resultBox = document.getElementById("resultBox");
+    const resultTitle = document.getElementById("resultTitle");
+    const metricsGrid = document.getElementById("metricsGrid");
+    const downloadWrap = document.getElementById("downloadWrap");
+
+    function updateReadyState() {
+      if (!pyodide) {
+        convertBtn.disabled = true;
+        convertBtn.textContent = "Initializing Python Engine...";
+      } else if (!selectedFile) {
+        convertBtn.disabled = true;
+        convertBtn.textContent = "Convert to Resolve .otio";
+      } else {
+        convertBtn.disabled = false;
+        convertBtn.textContent = "Convert to Resolve .otio";
+      }
+    }
+
+    function setSelectedFile(file) {
+      selectedFile = file;
+      fileLabel.textContent = `Selected: ${file.name} (${(file.size / 1024).toFixed(1)} KB)`;
+      resultBox.style.display = "none";
+      updateReadyState();
+    }
+
+    dropZone.addEventListener("click", () => fileInput.click());
+    fileInput.addEventListener("change", (e) => {
+      if (e.target.files.length) setSelectedFile(e.target.files[0]);
+    });
+    dropZone.addEventListener("dragover", (e) => { e.preventDefault(); dropZone.classList.add("dragover"); });
+    dropZone.addEventListener("dragleave", () => dropZone.classList.remove("dragover"));
+    dropZone.addEventListener("drop", (e) => {
+      e.preventDefault();
+      dropZone.classList.remove("dragover");
+      if (e.dataTransfer.files.length) setSelectedFile(e.dataTransfer.files[0]);
+    });
+
+    async function initEngine() {
+      try {
+        pyodide = await loadPyodide();
+        const resp = await fetch("./fcpxml_to_otio.py");
+        if (!resp.ok) throw new Error("Failed to load fcpxml_to_otio.py");
+        const pyCode = await resp.text();
+        pyodide.FS.writeFile("/fcpxml_to_otio.py", pyCode);
+        pyodide.runPython(`
+import sys, os, json, shutil, tempfile, zipfile
+sys.path.insert(0, "/")
+import fcpxml_to_otio as conv
+
+def run_web_convert(in_name: str, data_bytes, include_titles: bool, strip_audio: bool):
+    work = tempfile.mkdtemp(prefix="web_")
+    raw_path = os.path.join(work, os.path.basename(in_name))
+    with open(raw_path, "wb") as f:
+        f.write(bytes(data_bytes))
+
+    lower = in_name.lower()
+    if lower.endswith(".zip"):
+        ext_dir = os.path.join(work, "extracted")
+        os.makedirs(ext_dir, exist_ok=True)
+        dest_real = os.path.realpath(ext_dir)
+        with zipfile.ZipFile(raw_path, "r") as zf:
+            for m in zf.infolist():
+                mp = os.path.realpath(os.path.join(dest_real, m.filename))
+                if mp != dest_real and not mp.startswith(dest_real + os.sep):
+                    raise ValueError(f"Unsafe zip entry: {m.filename}")
+            zf.extractall(dest_real)
+        fcpxml_in = None
+        for r, dirs, files in os.walk(dest_real):
+            dirs[:] = [d for d in dirs if not d.startswith("__MACOSX") and not d.startswith(".")]
+            if "Info.fcpxml" in files:
+                fcpxml_in = os.path.join(r, "Info.fcpxml")
+                break
+            for fn in files:
+                if not fn.startswith("._") and fn.lower().endswith(".fcpxml"):
+                    fcpxml_in = os.path.join(r, fn)
+                    break
+            if fcpxml_in:
+                break
+        if not fcpxml_in:
+            raise ValueError("No Info.fcpxml or .fcpxml found inside zip.")
+        stem = in_name[:-4]
+        if stem.lower().endswith(".fcpxmld"):
+            stem = stem[:-8]
+    else:
+        fcpxml_in = raw_path
+        stem = os.path.splitext(os.path.basename(in_name))[0]
+
+    out_path = os.path.join(work, f"{stem}_扁平化.otio")
+    _, total_f, _ = conv.convert_fcpxml_to_otio(
+        fcpxml_in, out_path, media_root=None,
+        include_titles=include_titles, strip_audio=strip_audio
+    )
+    rep = conv.build_conversion_report(fcpxml_in, out_path, include_titles=include_titles)
+    rep["totalFrames"] = round(total_f, 2)
+    with open(out_path, "rb") as f:
+        otio_bytes = f.read()
+    shutil.rmtree(work, ignore_errors=True)
+    return json.dumps({"filename": f"{stem}_扁平化.otio", "report": rep, "otio": otio_bytes.decode("utf-8")}, ensure_ascii=False)
+`);
+        statusText.textContent = "Ready! Drop your FCPXML file to convert locally.";
+        updateReadyState();
+      } catch (err) {
+        statusText.textContent = "Failed to initialize Python engine: " + err.message;
+      }
+    }
+
+    convertBtn.addEventListener("click", async () => {
+      if (!pyodide || !selectedFile) return;
+      convertBtn.disabled = true;
+      statusText.textContent = "Converting timeline in browser...";
+      resultBox.style.display = "none";
+      resultBox.classList.remove("error");
+
+      try {
+        const buf = new Uint8Array(await selectedFile.arrayBuffer());
+        const includeTitles = document.getElementById("chkTitles").checked;
+        const stripAudio = document.getElementById("chkStripAudio").checked;
+        const fn = pyodide.globals.get("run_web_convert");
+        const resJson = fn(selectedFile.name, buf, includeTitles, stripAudio);
+        const res = JSON.parse(resJson);
+        const rep = res.report;
+
+        if (lastBlobUrl) URL.revokeObjectURL(lastBlobUrl);
+        const blob = new Blob([res.otio], { type: "application/json;charset=utf-8" });
+        lastBlobUrl = URL.createObjectURL(blob);
+
+        resultTitle.textContent = `✅ ${rep.timelineName} · ${rep.fps} fps · ${rep.width}×${rep.height} · ${Math.round(rep.totalFrames)} frames`;
+        const cards = [
+          ["Tracks", `${rep.trackCount}V` + (rep.audioTrackCount ? ` · ${rep.audioTrackCount}A` : " (Audio stripped)")],
+          ["Clips / Compound", `${rep.clipCount} clips · ${rep.nestedStackCount} Stack.1`],
+          ["Flattened", `${rep.mcFlattenedCount} MC · ${rep.compoundUnwrappedCount} Comp`],
+          ["Speed & Flow", `${rep.linearSpeedCount} Lin · ${rep.rampSpeedCount} Ramp · ${rep.opticalFlowCount} OF`],
+          ["Smooth Cut / Titles", `${rep.smoothCutCount} Smooth · ${rep.titleCount} Titles`],
+        ];
+        metricsGrid.innerHTML = cards.map(([l, v]) => `<div class="metric"><div class="lbl">${l}</div><div class="val">${v}</div></div>`).join("");
+        downloadWrap.innerHTML = `<a class="dl-btn" href="${lastBlobUrl}" download="${res.filename}">⬇ Download ${res.filename}</a>`;
+        resultBox.style.display = "block";
+        statusText.textContent = "Done! Import the .otio into DaVinci Resolve via File → Import → Timeline.";
+      } catch (err) {
+        resultBox.classList.add("error");
+        resultTitle.textContent = "❌ Conversion Failed";
+        metricsGrid.innerHTML = "";
+        downloadWrap.innerHTML = `<pre style="white-space:pre-wrap;margin:0;font-size:0.84rem;">${err.message}</pre>`;
+        resultBox.style.display = "block";
+        statusText.textContent = "Error during conversion.";
+      } finally {
+        updateReadyState();
+      }
+    });
+
+    initEngine();
+  </script>
+</body>
+</html>

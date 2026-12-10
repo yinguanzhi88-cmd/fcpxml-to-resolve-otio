@@ -1,0 +1,42 @@
+name: Build & Release macOS App
+
+on:
+  push:
+    tags:
+      - "v*"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build-macos:
+    runs-on: macos-15
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Build Universal macOS App (arm64 + x86_64)
+        run: |
+          chmod +x build.sh
+          bash build.sh
+          codesign --verify --deep --strict dist/FCPXML2OTIO.app
+          lipo -info dist/FCPXML2OTIO.app/Contents/MacOS/FCPXML2OTIO
+
+      - name: Package Release Zip
+        run: |
+          cd dist
+          ditto -c -k --sequesterRsrc --keepParent FCPXML2OTIO.app FCPXML2OTIO-macOS-Universal.zip
+
+      - name: Upload Build Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: FCPXML2OTIO-macOS-Universal
+          path: dist/FCPXML2OTIO-macOS-Universal.zip
+
+      - name: Publish GitHub Release
+        if: startsWith(github.ref, 'refs/tags/v')
+        uses: softprops/action-gh-release@v2
+        with:
+          files: dist/FCPXML2OTIO-macOS-Universal.zip
+          generate_release_notes: true

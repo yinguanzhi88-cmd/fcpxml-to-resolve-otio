@@ -1,0 +1,22 @@
+# Build & Bundle Artifacts
+build/
+dist/
+*.app/
+*.dmg
+*.zip
+
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+.venv/
+venv/
+
+# macOS / IDE
+.DS_Store
+*.swp
+.vscode/
+.idea/
+
+# Test Outputs
+*.otio
