@@ -11,6 +11,7 @@ final class AppState: ObservableObject {
         static let mediaRootPath = "FCPXML2OTIO.lastMediaRootPath"
         static let autoConvertOnDrop = "FCPXML2OTIO.autoConvertOnDrop"
         static let includeTitles = "FCPXML2OTIO.includeTitles"
+        static let includeDisabledTitles = "FCPXML2OTIO.includeDisabledTitles"
         static let stripAudio = "FCPXML2OTIO.stripAudio"
     }
 
@@ -29,6 +30,11 @@ final class AppState: ObservableObject {
     @Published var includeTitles: Bool {
         didSet {
             UserDefaults.standard.set(includeTitles, forKey: DefaultsKey.includeTitles)
+        }
+    }
+    @Published var includeDisabledTitles: Bool {
+        didSet {
+            UserDefaults.standard.set(includeDisabledTitles, forKey: DefaultsKey.includeDisabledTitles)
         }
     }
     @Published var stripAudio: Bool {
@@ -57,6 +63,7 @@ final class AppState: ObservableObject {
         self.includeTitles = UserDefaults.standard.object(forKey: DefaultsKey.includeTitles) == nil
             ? true
             : UserDefaults.standard.bool(forKey: DefaultsKey.includeTitles)
+        self.includeDisabledTitles = UserDefaults.standard.bool(forKey: DefaultsKey.includeDisabledTitles)
         self.stripAudio = UserDefaults.standard.object(forKey: DefaultsKey.stripAudio) == nil
             ? true
             : UserDefaults.standard.bool(forKey: DefaultsKey.stripAudio)
@@ -187,6 +194,7 @@ final class AppState: ObservableObject {
         }
         let mediaDir = mediaRootURL
         let withTitles = includeTitles
+        let withDisabledTitles = includeDisabledTitles
         let dropAudio = stripAudio
 
         isConverting = true
@@ -208,6 +216,7 @@ final class AppState: ObservableObject {
                         outputURL: pair.1,
                         mediaRootURL: mediaDir,
                         includeTitles: withTitles,
+                        includeDisabledTitles: withDisabledTitles,
                         stripAudio: dropAudio
                     )
                     produced.append(report)

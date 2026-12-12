@@ -123,6 +123,10 @@
           Include Titles / Subtitles (Rich Text · 包含字幕/标题)
         </label>
         <label class="chk">
+          <input id="chkDisabledTitles" type="checkbox" />
+          Keep Disabled Titles (enabled="0" · 保留隐藏字幕条)
+        </label>
+        <label class="chk">
           <input id="chkStripAudio" type="checkbox" checked />
           Remove Audio Tracks (Video only · 删除音频轨道，视频位置不变)
         </label>
@@ -205,7 +209,7 @@ import sys, os, json, shutil, tempfile, zipfile
 sys.path.insert(0, "/")
 import fcpxml_to_otio as conv
 
-def run_web_convert(in_name: str, data_bytes, include_titles: bool, strip_audio: bool):
+def run_web_convert(in_name: str, data_bytes, include_titles: bool, include_disabled_titles: bool, strip_audio: bool):
     work = tempfile.mkdtemp(prefix="web_")
     raw_path = os.path.join(work, os.path.basename(in_name))
     with open(raw_path, "wb") as f:
@@ -246,9 +250,9 @@ def run_web_convert(in_name: str, data_bytes, include_titles: bool, strip_audio:
     out_path = os.path.join(work, f"{stem}_扁平化.otio")
     _, total_f, _ = conv.convert_fcpxml_to_otio(
         fcpxml_in, out_path, media_root=None,
-        include_titles=include_titles, strip_audio=strip_audio
+        include_titles=include_titles, include_disabled_titles=include_disabled_titles, strip_audio=strip_audio
     )
-    rep = conv.build_conversion_report(fcpxml_in, out_path, include_titles=include_titles)
+    rep = conv.build_conversion_report(fcpxml_in, out_path, include_titles=include_titles, include_disabled_titles=include_disabled_titles)
     rep["totalFrames"] = round(total_f, 2)
     with open(out_path, "rb") as f:
         otio_bytes = f.read()
@@ -272,9 +276,10 @@ def run_web_convert(in_name: str, data_bytes, include_titles: bool, strip_audio:
       try {
         const buf = new Uint8Array(await selectedFile.arrayBuffer());
         const includeTitles = document.getElementById("chkTitles").checked;
+        const includeDisabledTitles = document.getElementById("chkDisabledTitles").checked;
         const stripAudio = document.getElementById("chkStripAudio").checked;
         const fn = pyodide.globals.get("run_web_convert");
-        const resJson = fn(selectedFile.name, buf, includeTitles, stripAudio);
+        const resJson = fn(selectedFile.name, buf, includeTitles, includeDisabledTitles, stripAudio);
         const res = JSON.parse(resJson);
         const rep = res.report;
 

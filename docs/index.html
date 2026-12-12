@@ -308,6 +308,10 @@
           包含字幕 / 标题（转换为达芬奇原生 Rich Text，不想要纯剪辑轨可取消）
         </label>
         <label class="opt">
+          <input type="checkbox" id="chkDisabledTitles" />
+          保留隐藏字幕条（保留 Final Cut 中已禁用隐藏 enabled="0" 的字幕与占位条）
+        </label>
+        <label class="opt">
           <input type="checkbox" id="chkStripAudio" checked />
           删除音频轨道（仅输出干净视频轨，DI 套底推荐勾选）
         </label>
@@ -382,7 +386,11 @@
     const statsGrid = document.getElementById("statsGrid");
     const downloadLink = document.getElementById("downloadLink");
     const chkTitles = document.getElementById("chkTitles");
+    const chkDisabledTitles = document.getElementById("chkDisabledTitles");
     const chkStripAudio = document.getElementById("chkStripAudio");
+    chkTitles.addEventListener("change", () => {
+      chkDisabledTitles.disabled = !chkTitles.checked;
+    });
 
     let pyodide = null;
     let selectedFile = null;
@@ -455,6 +463,7 @@ import fcpxml_to_otio
         pyodide.FS.writeFile("/input_upload.bin", bytes);
         pyodide.globals.set("JS_FILENAME", selectedFile.name);
         pyodide.globals.set("JS_INCLUDE_TITLES", chkTitles.checked);
+        pyodide.globals.set("JS_INCLUDE_DISABLED_TITLES", chkDisabledTitles.checked);
         pyodide.globals.set("JS_STRIP_AUDIO", chkStripAudio.checked);
 
         const jsonReportStr = await pyodide.runPythonAsync(`
@@ -500,9 +509,15 @@ n_items, total_f, _ = fcpxml_to_otio.convert_fcpxml_to_otio(
     out_path,
     media_root=None,
     include_titles=bool(JS_INCLUDE_TITLES),
+    include_disabled_titles=bool(JS_INCLUDE_DISABLED_TITLES),
     strip_audio=bool(JS_STRIP_AUDIO),
 )
-report = fcpxml_to_otio.build_conversion_report(input_fcpxml, out_path, include_titles=bool(JS_INCLUDE_TITLES))
+report = fcpxml_to_otio.build_conversion_report(
+    input_fcpxml,
+    out_path,
+    include_titles=bool(JS_INCLUDE_TITLES),
+    include_disabled_titles=bool(JS_INCLUDE_DISABLED_TITLES),
+)
 report["totalFrames"] = round(total_f, 2)
 report["downloadName"] = out_name
 with open(out_path, "r", encoding="utf-8") as f:

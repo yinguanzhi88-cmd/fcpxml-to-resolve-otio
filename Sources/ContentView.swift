@@ -274,42 +274,54 @@ struct ContentView: View {
     }
 
     private var actionBar: some View {
-        HStack(spacing: 12) {
-            Toggle("包含字幕/标题", isOn: $state.includeTitles)
-                .toggleStyle(.checkbox)
-                .font(.caption)
-                .help("开启后把 FCPXML 字幕与文本标题按原轨道转为 DaVinci Rich Text，保证视频镜头位置完全不变")
+        VStack(alignment: .leading, spacing: 8) {
+            HStack(spacing: 14) {
+                Toggle("包含字幕/标题", isOn: $state.includeTitles)
+                    .toggleStyle(.checkbox)
+                    .font(.caption)
+                    .help("开启后把 FCPXML 字幕与文本标题按原轨道转为 DaVinci Rich Text，保证视频镜头位置完全不变")
 
-            Toggle("删除音频轨道", isOn: $state.stripAudio)
-                .toggleStyle(.checkbox)
-                .font(.caption)
-                .help("开启后仅导出视频轨道（推荐远程调色）；取消勾选则同时保留音频轨道，且视频轨保持不动")
+                Toggle("保留隐藏字幕条", isOn: $state.includeDisabledTitles)
+                    .toggleStyle(.checkbox)
+                    .font(.caption)
+                    .disabled(!state.includeTitles)
+                    .help("保留 Final Cut 中已禁用隐藏（enabled=\"0\"）的字幕与文本占位条")
 
-            Toggle("拖入 XML 后自动转换", isOn: $state.autoConvertOnDrop)
-                .toggleStyle(.checkbox)
-                .font(.caption)
+                Toggle("删除音频轨道", isOn: $state.stripAudio)
+                    .toggleStyle(.checkbox)
+                    .font(.caption)
+                    .help("开启后仅导出视频轨道（推荐远程调色）；取消勾选则同时保留音频轨道，且视频轨保持不动")
 
-            Text(state.statusText)
-                .font(.caption)
-                .foregroundStyle(.secondary)
-                .lineLimit(1)
-                .truncationMode(.middle)
+                Toggle("拖入 XML 后自动转换", isOn: $state.autoConvertOnDrop)
+                    .toggleStyle(.checkbox)
+                    .font(.caption)
 
-            Spacer()
-
-            if state.isConverting {
-                ProgressView()
-                    .controlSize(.small)
+                Spacer()
             }
 
-            Button(action: { state.startConversion() }) {
-                Label(state.isConverting ? "正在转换..." : "开始转换生成 .otio", systemImage: "play.fill")
-                    .padding(.horizontal, 10)
-                    .padding(.vertical, 3)
+            HStack(spacing: 12) {
+                Text(state.statusText)
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                    .lineLimit(1)
+                    .truncationMode(.middle)
+
+                Spacer()
+
+                if state.isConverting {
+                    ProgressView()
+                        .controlSize(.small)
+                }
+
+                Button(action: { state.startConversion() }) {
+                    Label(state.isConverting ? "正在转换..." : "开始转换生成 .otio", systemImage: "play.fill")
+                        .padding(.horizontal, 10)
+                        .padding(.vertical, 3)
+                }
+                .buttonStyle(.borderedProminent)
+                .disabled(state.inputURLs.isEmpty || state.isConverting)
+                .keyboardShortcut(.return, modifiers: .command)
             }
-            .buttonStyle(.borderedProminent)
-            .disabled(state.inputURLs.isEmpty || state.isConverting)
-            .keyboardShortcut(.return, modifiers: .command)
         }
         .padding(.horizontal, 4)
     }

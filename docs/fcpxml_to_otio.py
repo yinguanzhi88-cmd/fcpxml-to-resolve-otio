@@ -87,10 +87,55 @@ def make_gap(dur_f: float, rate: float) -> dict:
         "OTIO_SCHEMA": "Gap.1",
         "metadata": {},
         "name": "",
-        "source_range": make_tr(0.0, dur_f, rate),
+        "source_range": make_tr(0.0, snap_near_int(dur_f, tol=0.005), rate),
         "effects": [],
         "markers": [],
         "enabled": True,
+    }
+
+
+LEADING_GAP_PLACEHOLDER_NAME = "开头空白占位 (Leading Gap)"
+
+
+def make_leading_blank_clip(dur_f: float, rate: float) -> dict:
+    """Creates a disabled black Solid Color anchor so Resolve/copy-paste never strips leading timeline gaps."""
+    return {
+        "OTIO_SCHEMA": "Clip.2",
+        "metadata": {"Resolve_OTIO": {}},
+        "name": LEADING_GAP_PLACEHOLDER_NAME,
+        "source_range": make_tr(0.0, snap_near_int(dur_f, tol=0.005), rate),
+        "effects": [],
+        "markers": [],
+        "enabled": False,
+        "media_references": {
+            "DEFAULT_MEDIA": {
+                "OTIO_SCHEMA": "GeneratorReference.1",
+                "metadata": {"Resolve_OTIO": {"Generator Type": "Solid Color"}},
+                "name": "Solid Color",
+                "available_range": None,
+                "available_image_bounds": None,
+                "generator_kind": "SolidColor",
+                "parameters": {
+                    "Resolve_OTIO": [
+                        {
+                            "Effect Name": "Solid Color",
+                            "Enabled": True,
+                            "Name": "Solid Color",
+                            "Parameters": [
+                                {
+                                    "Default Parameter Value": "#000000",
+                                    "Parameter ID": "color",
+                                    "Parameter Value": "#000000",
+                                    "Variant Type": "Color",
+                                }
+                            ],
+                            "Type": 22,
+                        }
+                    ]
+                },
+            }
+        },
+        "active_media_reference_key": "DEFAULT_MEDIA",
     }
 
 
@@ -731,13 +776,15 @@ def _extract_title_lines(title_el) -> list[dict]:
     return lines
 
 
-def is_convertible_title(el) -> bool:
-    """True for <title> items carrying real visible text (excluding Widescreen Matte/timecode/empty nodes)."""
+def is_convertible_title(el, include_disabled: bool = False) -> bool:
+    """True for convertible <title> items (excluding Widescreen Matte/timecode); optionally preserves enabled='0' bars."""
     if el.tag != "title":
         return False
     name = (el.get("name") or "").lower()
     if "alex4d" in name or "widescreen" in name or el.find("filter-video[@name='时间码']") is not None:
         return False
+    if el.get("enabled", "1") == "0":
+        return include_disabled
     return bool(_extract_title_lines(el))
 
 
@@ -856,9 +903,9 @@ def build_rich_text_clip(tl_off_f: float, raw_el, effects: list[dict], tl_fps: f
     return clip_obj, tl_off_f, dur_f
 
 
-def _has_video_picture(el, assets, effects, include_titles: bool = False) -> bool:
+def _has_video_picture(el, assets, effects, include_titles: bool = False, include_disabled_titles: bool = False) -> bool:
     if el.tag == "title":
-        return include_titles and is_convertible_title(el)
+        return include_titles and is_convertible_title(el, include_disabled=include_disabled_titles)
     if el.tag == "mc-clip":
         mss = el.findall("mc-source")
         return True if not mss else any(m.get("srcEnable", "all") in ("all", "video") for m in mss)
@@ -878,18 +925,18 @@ def _has_video_picture(el, assets, effects, include_titles: bool = False) -> boo
         if el.get("srcEnable") == "audio":
             return False
         main_ch = _find_primary_child(el)
-        return main_ch is not None and _has_video_picture(main_ch, assets, effects, include_titles=False)
+        return main_ch is not None and _has_video_picture(main_ch, assets, effects, include_titles=False, include_disabled_titles=False)
     return False
 
 
-def is_video_clip_element(el, container, assets, effects, include_titles: bool = False) -> bool:
+def is_video_clip_element(el, container, assets, effects, include_titles: bool = False, include_disabled_titles: bool = False) -> bool:
     """Returns True if the FCPXML element is a standalone timeline video item (not an internal wrapper leaf)."""
     if container.tag in ("clip", "sync-clip") and el.get("lane") is None and el.tag in ("asset-clip", "clip", "mc-clip", "sync-clip", "video"):
         return False
-    return _has_video_picture(el, assets, effects, include_titles=include_titles)
+    return _has_video_picture(el, assets, effects, include_titles=include_titles, include_disabled_titles=include_disabled_titles)
 
 
-def collect_video_lanes(seq, spine, assets, effects, medias, include_titles: bool = False):
+def collect_video_lanes(seq, spine, assets, effects, medias, include_titles: bool = False, include_disabled_titles: bool = False):
     """Collects all video clips (and optionally titles) plus visual transitions across spine, lanes, secondary storylines, and ref-clips."""
     lane_clips: dict[int, list[tuple[Fraction, ET.Element]]] = {}
     title_only_clips: list[tuple[Fraction, ET.Element]] = []
@@ -986,7 +1033,7 @@ def collect_video_lanes(seq, spine, assets, effects, medias, include_titles: boo
                 prev_vid_el = None
                 continue
 
-            if is_video_clip_element(ch, container, assets, effects, include_titles=include_titles):
+            if is_video_clip_element(ch, container, assets, effects, include_titles=include_titles, include_disabled_titles=include_disabled_titles):
                 if clip_window is not None:
                     win_s, win_e = clip_window
                     ch_dur_s = frac(ch.get("duration"))
@@ -1548,6 +1595,7 @@ def convert_fcpxml_to_otio(
     output_path: str,
     media_root: str | None = None,
     include_titles: bool = True,
+    include_disabled_titles: bool = False,
     strip_audio: bool = True,
 ):
     fcpxml_file = os.path.join(input_path, "Info.fcpxml") if os.path.isdir(input_path) else input_path
@@ -1566,10 +1614,11 @@ def convert_fcpxml_to_otio(
 
     spine = seq.find("spine")
     lane_clips, lane_transitions, seq_tc_s, spine_end_s = collect_video_lanes(
-        seq, spine, assets, effects_res, medias, include_titles=include_titles
+        seq, spine, assets, effects_res, medias,
+        include_titles=include_titles, include_disabled_titles=include_disabled_titles,
     )
-    seq_tc_f = float(seq_tc_s * tl_fps)
-    spine_end_f = float(spine_end_s * tl_fps)
+    seq_tc_f = snap_near_int(float(seq_tc_s * tl_fps), tol=0.005)
+    spine_end_f = snap_near_int(float(spine_end_s * tl_fps), tol=0.005)
 
     sorted_lanes = sorted(lane_clips.keys())
     if not sorted_lanes:
@@ -1616,6 +1665,27 @@ def convert_fcpxml_to_otio(
             total_items += len(atr["children"])
         otio_tracks.extend(audio_tracks)
 
+    # Anchor leading blank space with a disabled Solid Color clip on V1 so Resolve/copy-paste cannot drop opening gaps
+    video_tracks = [t for t in otio_tracks if t.get("kind") == "Video"]
+    if video_tracks:
+        def _leading_gap_dur(tr: dict) -> float:
+            ch = tr.get("children", [])
+            if ch and ch[0].get("OTIO_SCHEMA") == "Gap.1":
+                return snap_near_int(ch[0]["source_range"]["duration"]["value"], tol=0.005)
+            return 0.0
+
+        common_lead_f = min(_leading_gap_dur(t) for t in video_tracks)
+        if common_lead_f > 1e-4:
+            v1_ch = video_tracks[0]["children"]
+            v1_lead = _leading_gap_dur(video_tracks[0])
+            anchor = make_leading_blank_clip(common_lead_f, tl_fps)
+            rem = snap_near_int(v1_lead - common_lead_f, tol=0.005)
+            if rem > 1e-4:
+                v1_ch[0:1] = [anchor, make_gap(rem, tl_fps)]
+                total_items += 1
+            else:
+                v1_ch[0] = anchor
+
     timeline = {
         "OTIO_SCHEMA": "Timeline.1",
         "metadata": {"Resolve_OTIO": {"Resolve OTIO Meta Version": "1.0"}},
@@ -1638,7 +1708,12 @@ def convert_fcpxml_to_otio(
     return total_items, v1_end_f, otio_tracks
 
 
-def build_conversion_report(input_path: str, output_path: str, include_titles: bool = True) -> dict:
+def build_conversion_report(
+    input_path: str,
+    output_path: str,
+    include_titles: bool = True,
+    include_disabled_titles: bool = False,
+) -> dict:
     fcpxml_file = os.path.join(input_path, "Info.fcpxml") if os.path.isdir(input_path) else input_path
     root = ET.parse(fcpxml_file).getroot()
     formats = {f.get("id"): f for f in root.findall("./resources/format")}
@@ -1648,7 +1723,10 @@ def build_conversion_report(input_path: str, output_path: str, include_titles: b
     _, seq, tl_fps, tl_width, tl_height = find_main_sequence(root, formats)
 
     spine = seq.find("spine")
-    lane_clips, _, _, _ = collect_video_lanes(seq, spine, assets, effects_res, medias, include_titles=include_titles)
+    lane_clips, _, _, _ = collect_video_lanes(
+        seq, spine, assets, effects_res, medias,
+        include_titles=include_titles, include_disabled_titles=include_disabled_titles,
+    )
     all_raw = [el for evs in lane_clips.values() for _, el in evs]
     mc_count = sum(1 for el in all_raw if el.tag == "mc-clip")
     compound_clip_count = sum(1 for el in all_raw if el.tag in ("clip", "sync-clip"))
@@ -1667,11 +1745,20 @@ def build_conversion_report(input_path: str, output_path: str, include_titles: b
     )
     nested_stacks = [c for t in tracks for c in t.get("children", []) if c.get("OTIO_SCHEMA") == "Stack.1"]
 
+    leading_gap_frames = 0.0
+    if tracks:
+        def _tr_lead(tr: dict) -> float:
+            ch = tr.get("children", [])
+            if ch and (ch[0].get("name") == LEADING_GAP_PLACEHOLDER_NAME or ch[0].get("OTIO_SCHEMA") == "Gap.1"):
+                return ch[0].get("source_range", {}).get("duration", {}).get("value", 0.0)
+            return 0.0
+        leading_gap_frames = min(_tr_lead(t) for t in tracks)
+
     clips_with_track = [
         (t_idx + 1, c)
         for t_idx, t in enumerate(tracks)
         for c in t.get("children", [])
-        if c.get("OTIO_SCHEMA") == "Clip.2"
+        if c.get("OTIO_SCHEMA") == "Clip.2" and c.get("name") != LEADING_GAP_PLACEHOLDER_NAME
     ]
 
     reel_ok = sum(
@@ -1685,6 +1772,7 @@ def build_conversion_report(input_path: str, output_path: str, include_titles: b
     composite_count = 0
     optical_flow_count = 0
     title_count = 0
+    disabled_title_count = 0
     media_exists_count = 0
     clip_rows = []
 
@@ -1720,6 +1808,8 @@ def build_conversion_report(input_path: str, output_path: str, include_titles: b
         gen_kind = def_mr.get("generator_kind") if is_gen else None
         if gen_kind == "Rich":
             title_count += 1
+            if not c.get("enabled", True):
+                disabled_title_count += 1
         target_url = def_mr.get("target_url", "")
         media_found = is_gen or bool(target_url and os.path.exists(target_url))
         if media_found:
@@ -1755,6 +1845,8 @@ def build_conversion_report(input_path: str, output_path: str, include_titles: b
         "totalItems": total_items,
         "clipCount": len(clips_with_track),
         "titleCount": title_count,
+        "disabledTitleCount": disabled_title_count,
+        "leadingGapFrames": round(leading_gap_frames, 2),
         "gapCount": len(gaps),
         "transitionCount": len(transitions),
         "smoothCutCount": smooth_cut_count,
@@ -1780,6 +1872,8 @@ if __name__ == "__main__":
     parser.add_argument("--media-root", help="Optional root folder of original camera files", default=None)
     parser.add_argument("--include-titles", dest="include_titles", action="store_true", default=True, help="Convert FCPXML <title> items to Resolve Rich Text on video tracks (default)")
     parser.add_argument("--no-titles", dest="include_titles", action="store_false", help="Omit FCPXML <title> items")
+    parser.add_argument("--include-disabled-titles", dest="include_disabled_titles", action="store_true", default=False, help="Also preserve disabled (enabled='0') <title> bars")
+    parser.add_argument("--no-disabled-titles", dest="include_disabled_titles", action="store_false", help="Omit disabled (enabled='0') <title> bars (default)")
     parser.add_argument("--strip-audio", dest="strip_audio", action="store_true", default=True, help="Delete audio tracks so only video tracks remain (default)")
     parser.add_argument("--keep-audio", dest="strip_audio", action="store_false", help="Preserve audio tracks alongside video tracks")
     parser.add_argument("--json-report", action="store_true", help="Print JSON summary report for GUI integration")
@@ -1789,10 +1883,16 @@ if __name__ == "__main__":
         args.output,
         args.media_root,
         include_titles=args.include_titles,
+        include_disabled_titles=args.include_disabled_titles,
         strip_audio=args.strip_audio,
     )
     if args.json_report:
-        report = build_conversion_report(args.input, args.output, include_titles=args.include_titles)
+        report = build_conversion_report(
+            args.input,
+            args.output,
+            include_titles=args.include_titles,
+            include_disabled_titles=args.include_disabled_titles,
+        )
         report["totalFrames"] = round(total_f, 2)
         print(json.dumps(report, ensure_ascii=False))
     else:

@@ -25,6 +25,8 @@ struct ConversionReport: Codable, Identifiable, Sendable {
     let totalItems: Int
     let clipCount: Int
     let titleCount: Int
+    let disabledTitleCount: Int
+    let leadingGapFrames: Double
     let gapCount: Int
     let transitionCount: Int
     let smoothCutCount: Int
@@ -42,7 +44,7 @@ struct ConversionReport: Codable, Identifiable, Sendable {
     let clips: [ClipRow]
 
     enum CodingKeys: String, CodingKey {
-        case timelineName, fps, width, height, trackCount, audioTrackCount, totalItems, clipCount, titleCount, gapCount
+        case timelineName, fps, width, height, trackCount, audioTrackCount, totalItems, clipCount, titleCount, disabledTitleCount, leadingGapFrames, gapCount
         case transitionCount, smoothCutCount, opticalFlowCount
         case nestedStackCount, mcFlattenedCount, compoundUnwrappedCount
         case linearSpeedCount, rampSpeedCount, transformCount, reelOkCount
@@ -60,6 +62,8 @@ struct ConversionReport: Codable, Identifiable, Sendable {
         totalItems = try c.decode(Int.self, forKey: .totalItems)
         clipCount = try c.decode(Int.self, forKey: .clipCount)
         titleCount = try c.decodeIfPresent(Int.self, forKey: .titleCount) ?? 0
+        disabledTitleCount = try c.decodeIfPresent(Int.self, forKey: .disabledTitleCount) ?? 0
+        leadingGapFrames = try c.decodeIfPresent(Double.self, forKey: .leadingGapFrames) ?? 0.0
         gapCount = try c.decode(Int.self, forKey: .gapCount)
         transitionCount = try c.decodeIfPresent(Int.self, forKey: .transitionCount) ?? 0
         smoothCutCount = try c.decodeIfPresent(Int.self, forKey: .smoothCutCount) ?? 0

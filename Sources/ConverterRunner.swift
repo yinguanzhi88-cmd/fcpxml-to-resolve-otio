@@ -93,6 +93,7 @@ struct ConverterRunner {
         outputURL: URL,
         mediaRootURL: URL?,
         includeTitles: Bool = true,
+        includeDisabledTitles: Bool = false,
         stripAudio: Bool = true
     ) throws -> ConversionReport {
         guard let pythonPath = findPython() else {
@@ -113,6 +114,7 @@ struct ConverterRunner {
             normalizedInput.path,
             outputURL.path,
             includeTitles ? "--include-titles" : "--no-titles",
+            includeDisabledTitles ? "--include-disabled-titles" : "--no-disabled-titles",
             stripAudio ? "--strip-audio" : "--keep-audio",
             "--json-report",
         ]
